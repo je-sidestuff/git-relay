@@ -65,6 +65,20 @@ func validateRepository(repoPath string) error {
 
 // syncRepository handles the sync logic for the repository
 func syncRepository(repoPath string, broadcast chan Event) error {
+	stateMu.Lock()
+	prevErr := status.LastError
+	stateMu.Unlock()
+
+	err := doSync(repoPath, broadcast)
+	recordSync(err)
+	// Only announce an error when it is new, not every poll while it persists.
+	if err != nil && err.Error() != prevErr {
+		broadcast <- Event{Type: "error", Timestamp: time.Now(), Message: err.Error()}
+	}
+	return err
+}
+
+func doSync(repoPath string, broadcast chan Event) error {
 	log.Printf("Checking repository status...")
 
 	// First, fetch remote changes to update remote tracking branches
