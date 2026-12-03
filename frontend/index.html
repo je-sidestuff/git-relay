@@ -25,6 +25,10 @@
 <h1>Git Relay Monitor</h1>
 <div class="row"><div id="dot" class="dot"></div><span id="conn"></span></div>
 <div class="muted" id="repo"></div>
+<form id="repoForm" method="post" action="api/repo" class="row" style="margin:8px 0">
+  <input name="repo" size="50" placeholder="/path/to/git/repository" required>
+  <button type="submit" id="repoBtn">Use repository</button>
+</form>
 <div class="muted" id="sync" style="margin-bottom:12px"></div>
 <div class="err" id="err"></div>
 <div id="events"></div>
@@ -40,6 +44,7 @@ const POLL_MS = 15000
 function render() {
   const s = state.status || {}
   document.getElementById('repo').textContent = s.configured ? 'Repository: ' + s.repo : 'No repository configured'
+  document.getElementById('repoBtn').textContent = s.configured ? 'Change repository' : 'Use repository'
   const last = s.last_sync && !s.last_sync.startsWith('0001') ? new Date(s.last_sync).toLocaleString() : 'never'
   document.getElementById('sync').textContent = 'Last check: ' + last + ' (every ' + (s.poll_seconds || '?') + 's, ' + (s.syncs || 0) + ' checks)'
   document.getElementById('err').textContent = s.last_error ? 'Error: ' + s.last_error : ''

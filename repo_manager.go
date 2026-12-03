@@ -10,8 +10,9 @@ import (
 	"time"
 )
 
-// ManageRepository monitors a git repository and automatically syncs changes
-func ManageRepository(repoPath string, broadcast chan Event) error {
+// ManageRepository monitors a git repository and automatically syncs changes.
+// It returns when stop is closed.
+func ManageRepository(repoPath string, broadcast chan Event, stop <-chan struct{}) error {
 	// Validate that the path exists and is a directory
 	if err := validateRepository(repoPath); err != nil {
 		return fmt.Errorf("invalid repository path: %w", err)
@@ -28,14 +29,17 @@ func ManageRepository(repoPath string, broadcast chan Event) error {
 		log.Printf("Error during initial sync: %v", err)
 	}
 
-	// Enter infinite loop
-	for range ticker.C {
-		if err := syncRepository(repoPath, broadcast); err != nil {
-			log.Printf("Error syncing repository: %v", err)
+	for {
+		select {
+		case <-stop:
+			log.Printf("Stopping monitor for repository: %s", repoPath)
+			return nil
+		case <-ticker.C:
+			if err := syncRepository(repoPath, broadcast); err != nil {
+				log.Printf("Error syncing repository: %v", err)
+			}
 		}
 	}
-
-	return nil
 }
 
 // validateRepository checks if the path is a valid git repository

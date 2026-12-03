@@ -3,9 +3,12 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -130,6 +133,89 @@ func connectLoop(addr, appID, httpPort string, devMode bool) {
 }
 
 func lrAddr(host, port string) string { return net.JoinHostPort(host, port) }
+
+var (
+	monitorMu   sync.Mutex
+	monitorStop chan struct{}
+)
+
+// setRepo validates path and (re)starts the monitor on it, stopping any
+// monitor already running.
+func setRepo(path string) error {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return fmt.Errorf("no repository path given")
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	if err := validateRepository(abs); err != nil {
+		return fmt.Errorf("invalid repository path: %w", err)
+	}
+
+	monitorMu.Lock()
+	defer monitorMu.Unlock()
+	if monitorStop != nil {
+		close(monitorStop)
+	}
+	stop := make(chan struct{})
+	monitorStop = stop
+
+	stateMu.Lock()
+	status.Repo = abs
+	status.Configured = true
+	status.LastError = ""
+	status.LastSync = time.Time{}
+	status.Syncs = 0
+	stateMu.Unlock()
+
+	go func() {
+		if err := ManageRepository(abs, broadcast, stop); err != nil {
+			log.Printf("monitor stopped: %v", err)
+			recordSync(err)
+		}
+	}()
+	return nil
+}
+
+// handleSetRepo takes the repository from the page: a plain form post (works
+// without script access to fetch) or JSON {"repo": "..."}. A form post is
+// redirected back to the page, which shows any error.
+func handleSetRepo(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
+	var path string
+	isJSON := strings.HasPrefix(r.Header.Get("Content-Type"), "application/json")
+	if isJSON {
+		var body struct {
+			Repo string `json:"repo"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		path = body.Repo
+	} else {
+		path = r.FormValue("repo")
+	}
+	err := setRepo(path)
+	if err != nil {
+		recordSync(err)
+	}
+	if isJSON {
+		w.Header().Set("Content-Type", "application/json")
+		msg := ""
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			msg = err.Error()
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
+		return
+	}
+	// "../" from <base>/api/repo is the page, under any base path.
+	http.Redirect(w, r, "../", http.StatusSeeOther)
+}
 
 func handleState(w http.ResponseWriter, r *http.Request) {
 	// Readable from an opaque origin; nothing private is in it.

@@ -4,7 +4,6 @@ import (
 	"embed"
 	"encoding/json"
 	"flag"
-	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -110,6 +109,7 @@ func routes(appID string) http.Handler {
 	r.HandleFunc(representable.PluginIconPath, representable.ServeSVG(iconSVG))
 	r.HandleFunc("/api/ws", handleWebSocket)
 	r.HandleFunc("/api/state", handleState)
+	r.HandleFunc("/api/repo", handleSetRepo)
 	r.HandleFunc("/", func(w http.ResponseWriter, req *http.Request) {
 		page, err := frontend.ReadFile("frontend/index.html")
 		if err != nil {
@@ -152,19 +152,16 @@ func main() {
 	}
 
 	// The monitor runs in the background: a missing or bad repository must
-	// not take the plug-in's UI down, since the page is where it is reported.
-	go func() {
-		if repoPath == "" {
-			msg := "no repository configured: pass --repo, a path argument or $GIT_RELAY_REPO"
-			log.Print(msg)
-			recordSync(fmt.Errorf("%s", msg))
-			return
-		}
-		if err := ManageRepository(repoPath, broadcast); err != nil {
-			log.Printf("monitor stopped: %v", err)
+	// not take the plug-in's UI down, since the page is where it is reported
+	// and where a repository is chosen when none was given.
+	if repoPath != "" {
+		if err := setRepo(repoPath); err != nil {
+			log.Printf("monitor not started: %v", err)
 			recordSync(err)
 		}
-	}()
+	} else {
+		log.Print("no repository configured: choose one on the page")
+	}
 
 	log.Printf("git-relay %q listening on http://localhost:%s", *name, *port)
 	log.Fatal(http.ListenAndServe(":"+*port, routes(*name)))

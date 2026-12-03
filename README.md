@@ -16,7 +16,7 @@ It assumes one branch named `main` with an `origin` remote and working git crede
 
 git-relay is an external plug-in for the United Federation of Agents (see AI-evo1-spiral `docs/PluginSubApps.md`), like TimeToMAAS or HyenaExternalUfaPlugin. It says hello to local-representative (LR) over `representable` (vendored in `third_party/representable`), serves `/ui-manifest.json` and an icon, and shows up as a **Git Relay** tab. Its page is sandboxed (no cookies, storage or host access), uses relative URLs only, and is served with its state, falling back to reloading itself when no WebSocket can be made.
 
-Which repository to relay: `--repo <path>`, the first argument, or `$GIT_RELAY_REPO`. When LR launches the plug-in it passes only `--lr-host`, `--lr-port`, `--port`, `--name` and `--dev-mode`, so set `GIT_RELAY_REPO` in the environment LR runs in. With no repository it still starts and the page says so.
+Which repository to relay: `--repo <path>`, the first argument, or `$GIT_RELAY_REPO`. When LR launches the plug-in it passes only `--lr-host`, `--lr-port`, `--port`, `--name` and `--dev-mode`, so set `GIT_RELAY_REPO` in the environment LR runs in. With no repository it still starts, and you choose one on the page (a path box and **Use repository**); it starts relaying as soon as the path is accepted. The same box changes the repository later.
 
 Through LR's system tab:
 
