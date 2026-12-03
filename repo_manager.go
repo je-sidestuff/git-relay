@@ -83,8 +83,6 @@ func syncRepository(repoPath string, broadcast chan Event) error {
 }
 
 func doSync(repoPath string, broadcast chan Event) error {
-	log.Printf("Checking repository status...")
-
 	// First, fetch remote changes to update remote tracking branches
 	if err := fetchRemote(repoPath); err != nil {
 		return fmt.Errorf("failed to fetch remote: %w", err)
@@ -133,10 +131,6 @@ func doSync(repoPath string, broadcast chan Event) error {
 			Timestamp: time.Now(),
 			Message:   "Successfully pushed local changes",
 		}
-	}
-
-	if !hasRemoteChanges && !hasLocalChanges {
-		log.Printf("No changes detected")
 	}
 
 	return nil
