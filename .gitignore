@@ -24,6 +24,12 @@ profile.cov
 go.work
 go.work.sum
 
+# local build request from local-representative's .ufabuild flow
+/.ufabuild
+
+# built plug-in binary
+/git-relay
+
 # env file
 .env
 

@@ -29,9 +29,6 @@ WORKDIR /app
 # Copy the binary from backend builder
 COPY --from=backend-builder /build/gitrelay .
 
-# Copy the frontend build from frontend builder
-COPY frontend ./frontend
-
 # Create a directory for the repository to be mounted
 RUN mkdir -p /repo
 
@@ -49,5 +46,7 @@ RUN mkdir -p /root/.ssh && chmod 700 /root/.ssh
 # Set the entrypoint
 ENTRYPOINT ["/app/gitrelay"]
 
-# Default command (can be overridden)
-CMD ["/repo"]
+# Default command (can be overridden). The frontend is embedded in the binary.
+# In a container there is usually no local-representative beside it, so run
+# standalone; pass "--lr-host <host> --lr-port 8082" to register as a plug-in.
+CMD ["--lr-port", "", "/repo"]
