@@ -12,21 +12,23 @@ Every 15 seconds git-relay, in the repository you point it at:
 
 It assumes one branch named `main` with an `origin` remote and working git credentials (SSH keys or a credential helper) for the user running it. There is no conflict handling: if a pull or push fails, it reports the error and tries again next poll.
 
-## Running it as a UFA plug-in
+## Running it
 
-git-relay is an external plug-in for the United Federation of Agents (see AI-evo1-spiral `docs/PluginSubApps.md`), like TimeToMAAS or HyenaExternalUfaPlugin. It says hello to local-representative (LR) over `representable` (vendored in `third_party/representable`), serves `/ui-manifest.json` and an icon, and shows up as a **Git Relay** tab. Its page is sandboxed (no cookies, storage or host access), uses relative URLs only, and is served with its state, falling back to reloading itself when no WebSocket can be made.
+Which repository to relay: `--repo <path>`, the first argument, or `$GIT_RELAY_REPO`. With no repository it still starts, and you choose one on the page (a path box and **Use repository**); it starts relaying as soon as the path is accepted. The same box changes the repository later.
 
-Which repository to relay: `--repo <path>`, the first argument, or `$GIT_RELAY_REPO`. When LR launches the plug-in it passes only `--lr-host`, `--lr-port`, `--port`, `--name` and `--dev-mode`, so set `GIT_RELAY_REPO` in the environment LR runs in. With no repository it still starts, and you choose one on the page (a path box and **Use repository**); it starts relaying as soon as the path is accepted. The same box changes the repository later.
+The UI is served on `--port` (or `$GIT_RELAY_PORT`, default 8080), with relative URLs only, so it works at any base path.
 
-Through LR's system tab:
+```sh
+make build && GIT_RELAY_REPO=/path/to/repo GIT_RELAY_PORT=8095 ./git-relay
+# or: make run
+```
 
-1. Check the repo out beside the watched AI-evo1-spiral checkout, as `../git-relay`.
-2. Press **plugin dev repo** with `../git-relay` in the path box (app id `git-relay`). This approves the app id on this host.
-3. LR runs `make deploy-dev-binaries DEV_PLUGIN_BIN=...` when a commit tagged `[condocv2-xxxx]` or `[ufabuild]` is pulled in, or when you press **build**. Then press **launch**.
-4. Open the **Git Relay** tab (`/apps/git-relay/`).
+Open `http://localhost:8095/`.
 
-By hand: `make build && ./git-relay --lr-port 8082 --port 8095 --repo /path/to/repo`, then approve `git-relay` in LR's plugins tab.
+Docker: `docker run -p 8080:8080 -v /path/to/repo:/repo -v ~/.ssh:/root/.ssh git-relay`.
 
-Standalone, without LR: `./git-relay --lr-port "" --repo /path/to/repo` and open `http://localhost:8080/`. The Docker image defaults to this (`docker run -p 8080:8080 -v /path/to/repo:/repo -v ~/.ssh:/root/.ssh git-relay`).
+## As a UFA managed application
 
-Flags: `--port` (8080), `--name` (git-relay), `--lr-host` (localhost), `--lr-port` (8082, `""` for standalone), `--dev-mode`, `--repo`.
+git-relay is a managed application of the United Federation of Agents (see AI-evo1-spiral `docs/ManagedApplications.md`). It knows nothing of UFA: it is no longer a plug-in, has no `representable` hello, and exposes no UI manifest. Its UI is an ordinary web page on its own port.
+
+What a local-representative (LR) needs to manage it lives in the companion repo [git-relay-ufa-management](https://github.com/je-sidestuff/git-relay-ufa-management): the nature (`web-ui`), the port to open, and the launch environment (`GIT_RELAY_REPO`, `GIT_RELAY_PORT`). Register that repo's clone in LR (**managed app**); LR clones this repo beside it, builds it with `make build` and launches it with `make run`.

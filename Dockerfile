@@ -47,6 +47,4 @@ RUN mkdir -p /root/.ssh && chmod 700 /root/.ssh
 ENTRYPOINT ["/app/gitrelay"]
 
 # Default command (can be overridden). The frontend is embedded in the binary.
-# In a container there is usually no local-representative beside it, so run
-# standalone; pass "--lr-host <host> --lr-port 8082" to register as a plug-in.
-CMD ["--lr-port", "", "/repo"]
+CMD ["/repo"]
