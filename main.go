@@ -137,7 +137,7 @@ func main() {
 	}
 
 	stateMu.Lock()
-	status = Status{Repo: repoPath, Configured: repoPath != "", PollSecs: pollIntervalSeconds}
+	status = Status{PollSecs: pollIntervalSeconds}
 	stateMu.Unlock()
 
 	go handleBroadcast()
@@ -147,8 +147,10 @@ func main() {
 	// where a repository is chosen when none was given.
 	if repoPath != "" {
 		if err := setRepo(repoPath); err != nil {
-			log.Printf("monitor not started: %v", err)
-			recordSync(err)
+			// Not adopted: the page starts with no repository, as if
+			// none was given. A repository chosen on the page is not
+			// persisted between launches.
+			log.Printf("ignoring configured repository %q, starting without one: %v", repoPath, err)
 		}
 	} else {
 		log.Print("no repository configured: choose one on the page")

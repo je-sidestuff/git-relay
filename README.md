@@ -14,7 +14,7 @@ It assumes one branch named `main` with an `origin` remote and working git crede
 
 ## Running it
 
-Which repository to relay: `--repo <path>`, the first argument, or `$GIT_RELAY_REPO`. With no repository it still starts, and you choose one on the page (a path box and **Use repository**); it starts relaying as soon as the path is accepted. The same box changes the repository later.
+Which repository to relay: `--repo <path>`, the first argument, or `$GIT_RELAY_REPO`. A configured path that is not a valid repository is ignored (logged, not shown as an error). With no repository it still starts, and you choose one on the page (a path box and **Use repository**); it starts relaying as soon as the path is accepted. The same box changes the repository later.
 
 The UI is served on `--port` (or `$GIT_RELAY_PORT`, default 8080), with relative URLs only, so it works at any base path.
 
