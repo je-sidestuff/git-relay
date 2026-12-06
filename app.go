@@ -152,6 +152,8 @@ func handleSetRepo(w http.ResponseWriter, r *http.Request) {
 	err := setRepo(path)
 	if err != nil {
 		recordSync(err)
+	} else if serr := saveRepo(snapshot().Status.Repo); serr != nil {
+		log.Printf("could not remember repository: %v", serr)
 	}
 	if isJSON {
 		w.Header().Set("Content-Type", "application/json")

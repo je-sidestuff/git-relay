@@ -129,7 +129,9 @@ func envOr(key, def string) string {
 func main() {
 	port := flag.String("port", envOr("GIT_RELAY_PORT", httpPort), "HTTP port to listen on (or $GIT_RELAY_PORT)")
 	repo := flag.String("repo", os.Getenv("GIT_RELAY_REPO"), "path of the git repository to relay (or $GIT_RELAY_REPO, or the first argument)")
+	state := flag.String("state-file", envOr("GIT_RELAY_STATE", defaultStateFile()), "file remembering the repository chosen on the page (or $GIT_RELAY_STATE)")
 	flag.Parse()
+	stateFile = *state
 
 	repoPath := *repo
 	if flag.NArg() > 0 {
@@ -145,14 +147,29 @@ func main() {
 	// The monitor runs in the background: a missing or bad repository must
 	// not take the UI down, since the page is where it is reported and
 	// where a repository is chosen when none was given.
+	// Precedence: an explicit repository, then the one remembered from the
+	// page, then none. An invalid path is logged and skipped.
+	adopted := false
 	if repoPath != "" {
 		if err := setRepo(repoPath); err != nil {
-			// Not adopted: the page starts with no repository, as if
-			// none was given. A repository chosen on the page is not
-			// persisted between launches.
-			log.Printf("ignoring configured repository %q, starting without one: %v", repoPath, err)
+			log.Printf("ignoring configured repository %q: %v", repoPath, err)
+		} else {
+			adopted = true
 		}
-	} else {
+	}
+	if !adopted {
+		saved, err := loadSavedRepo()
+		if err != nil {
+			log.Printf("ignoring state file: %v", err)
+		} else if saved != "" {
+			if err := setRepo(saved); err != nil {
+				log.Printf("ignoring saved repository %q: %v", saved, err)
+			} else {
+				adopted = true
+			}
+		}
+	}
+	if !adopted {
 		log.Print("no repository configured: choose one on the page")
 	}
 
