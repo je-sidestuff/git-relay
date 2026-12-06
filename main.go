@@ -22,8 +22,7 @@ import (
 var frontend embed.FS
 
 const (
-	pollIntervalSeconds = 15
-	httpPort            = "8080"
+	httpPort = "8080"
 )
 
 var (
@@ -106,6 +105,7 @@ func routes() http.Handler {
 	r.HandleFunc("/api/ws", handleWebSocket)
 	r.HandleFunc("/api/state", handleState)
 	r.HandleFunc("/api/repo", handleSetRepo)
+	r.HandleFunc("/api/dials", handleDials)
 	r.HandleFunc("/", func(w http.ResponseWriter, req *http.Request) {
 		page, err := frontend.ReadFile("frontend/index.html")
 		if err != nil {
@@ -130,8 +130,27 @@ func main() {
 	port := flag.String("port", envOr("GIT_RELAY_PORT", httpPort), "HTTP port to listen on (or $GIT_RELAY_PORT)")
 	repo := flag.String("repo", os.Getenv("GIT_RELAY_REPO"), "path of the git repository to relay (or $GIT_RELAY_REPO, or the first argument)")
 	state := flag.String("state-file", envOr("GIT_RELAY_STATE", defaultStateFile()), "file remembering the repository chosen on the page (or $GIT_RELAY_STATE)")
+	pushFlag := flag.Int("push-seconds", envDial("GIT_RELAY_PUSH_SECONDS", defaultPushSecs), "seconds between commit/push checks (or $GIT_RELAY_PUSH_SECONDS)")
+	pullFlag := flag.Int("pull-seconds", envDial("GIT_RELAY_PULL_SECONDS", defaultPullSecs), "seconds between fetch/pull checks (or $GIT_RELAY_PULL_SECONDS)")
 	flag.Parse()
 	stateFile = *state
+
+	// The intervals saved from the page win over the flags and environment.
+	push, pull := *pushFlag, *pullFlag
+	if validDial(push) != nil {
+		push = defaultPushSecs
+	}
+	if validDial(pull) != nil {
+		pull = defaultPullSecs
+	}
+	if saved, err := loadPersisted(); err == nil {
+		if validDial(saved.PushSecs) == nil {
+			push = saved.PushSecs
+		}
+		if validDial(saved.PullSecs) == nil {
+			pull = saved.PullSecs
+		}
+	}
 
 	repoPath := *repo
 	if flag.NArg() > 0 {
@@ -139,8 +158,9 @@ func main() {
 	}
 
 	stateMu.Lock()
-	status = Status{PollSecs: pollIntervalSeconds}
+	status = Status{}
 	stateMu.Unlock()
+	_ = setDials(push, pull)
 
 	go handleBroadcast()
 

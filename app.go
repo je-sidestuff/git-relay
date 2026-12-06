@@ -27,7 +27,8 @@ type Status struct {
 	LastSync   time.Time `json:"last_sync"`
 	LastError  string    `json:"last_error"`
 	Syncs      int       `json:"syncs"`
-	PollSecs   int       `json:"poll_seconds"`
+	PushSecs   int       `json:"push_seconds"`
+	PullSecs   int       `json:"pull_seconds"`
 }
 
 // State is the page's data: the status and the most recent events, newest first.

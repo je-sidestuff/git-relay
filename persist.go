@@ -7,12 +7,15 @@ import (
 	"path/filepath"
 )
 
-// The repository chosen on the page is remembered between launches in a small
-// JSON state file. Its path is --state-file, else $GIT_RELAY_STATE, else
-// <user config dir>/git-relay/state.json (~/.config/git-relay/state.json).
+// The repository and the two sync dials chosen on the page are remembered
+// between launches in a small JSON state file. Its path is --state-file, else
+// $GIT_RELAY_STATE, else <user config dir>/git-relay/state.json
+// (~/.config/git-relay/state.json).
 
 type persistedState struct {
-	Repo string `json:"repo"`
+	Repo     string `json:"repo"`
+	PushSecs int    `json:"push_seconds,omitempty"`
+	PullSecs int    `json:"pull_seconds,omitempty"`
 }
 
 // stateFile is the resolved path of the state file; "" disables persistence.
@@ -26,34 +29,34 @@ func defaultStateFile() string {
 	return filepath.Join(dir, "git-relay", "state.json")
 }
 
-// loadSavedRepo returns the saved repository path, or "" when there is none.
-func loadSavedRepo() (string, error) {
+// loadPersisted returns the saved state, or the zero value when there is none.
+func loadPersisted() (persistedState, error) {
+	var s persistedState
 	if stateFile == "" {
-		return "", nil
+		return s, nil
 	}
 	data, err := os.ReadFile(stateFile)
 	if os.IsNotExist(err) {
-		return "", nil
+		return s, nil
 	}
 	if err != nil {
-		return "", err
+		return s, err
 	}
-	var s persistedState
 	if err := json.Unmarshal(data, &s); err != nil {
-		return "", fmt.Errorf("parse %s: %w", stateFile, err)
+		return persistedState{}, fmt.Errorf("parse %s: %w", stateFile, err)
 	}
-	return s.Repo, nil
+	return s, nil
 }
 
-// saveRepo writes the repository path atomically.
-func saveRepo(path string) error {
+// savePersisted writes the state atomically.
+func savePersisted(s persistedState) error {
 	if stateFile == "" {
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(stateFile), 0o755); err != nil {
 		return err
 	}
-	data, err := json.Marshal(persistedState{Repo: path})
+	data, err := json.Marshal(s)
 	if err != nil {
 		return err
 	}
@@ -62,4 +65,30 @@ func saveRepo(path string) error {
 		return err
 	}
 	return os.Rename(tmp, stateFile)
+}
+
+// loadSavedRepo returns the saved repository path, or "" when there is none.
+func loadSavedRepo() (string, error) {
+	s, err := loadPersisted()
+	return s.Repo, err
+}
+
+// saveRepo remembers the repository path, keeping the saved dials.
+func saveRepo(path string) error {
+	s, err := loadPersisted()
+	if err != nil {
+		s = persistedState{} // unreadable state is replaced
+	}
+	s.Repo = path
+	return savePersisted(s)
+}
+
+// saveDials remembers the dials, keeping the saved repository.
+func saveDials(push, pull int) error {
+	s, err := loadPersisted()
+	if err != nil {
+		s = persistedState{}
+	}
+	s.PushSecs, s.PullSecs = push, pull
+	return savePersisted(s)
 }

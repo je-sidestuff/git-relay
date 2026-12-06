@@ -3,7 +3,7 @@ A server used to automatically sync a local git repository with a remote. Provid
 
 ## How it works
 
-Every 15 seconds git-relay, in the repository you point it at:
+git-relay works in the repository you point it at, on two schedules set by two dials (see Running it). Every pull interval it does steps 1 and 2; every commit/push interval it does step 3:
 
 1. `git fetch origin`.
 2. If `origin/main` is ahead of `main`, `git pull`, and emits a **pull** event.
@@ -15,6 +15,8 @@ It assumes one branch named `main` with an `origin` remote and working git crede
 ## Running it
 
 Which repository to relay: `--repo <path>`, the first argument, or `$GIT_RELAY_REPO`. A configured path that is not a valid repository is ignored (logged, not shown as an error). A repository chosen on the page is remembered in a state file (`--state-file`, `$GIT_RELAY_STATE`, default `~/.config/git-relay/state.json`) and used at the next start when no valid explicit repository is given. With no repository it still starts, and you choose one on the page (a path box and **Use repository**); it starts relaying as soon as the path is accepted. The same box changes the repository later.
+
+Two dials set how often it works, each 1 to 86400 seconds, default 15: the **pull interval** (fetch and pull) and the **commit/push interval** (commit and push local changes). Set them with `--pull-seconds` / `--push-seconds`, `$GIT_RELAY_PULL_SECONDS` / `$GIT_RELAY_PUSH_SECONDS`, or on the page (**Set intervals**; applied to the running monitor within a second). Values set on the page are saved in the state file and win over the flags and environment at the next start. A push can be rejected when the remote is ahead and a pull has not run yet; the error is reported and the push succeeds after the next pull.
 
 The UI is served on `--port` (or `$GIT_RELAY_PORT`, default 8080), with relative URLs only, so it works at any base path.
 
