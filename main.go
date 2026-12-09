@@ -7,13 +7,12 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/gorilla/mux"
 	"github.com/gorilla/websocket"
-
-	"representable"
 )
 
 // frontend is embedded so the binary can be deployed anywhere (LR copies a
@@ -23,8 +22,7 @@ import (
 var frontend embed.FS
 
 const (
-	pollIntervalSeconds = 15
-	httpPort            = "8080"
+	httpPort = "8080"
 )
 
 var (
@@ -99,17 +97,15 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// routes is the plug-in's HTTP surface. Every URL the page uses is relative:
-// it is served at /apps/<appId>/ on local-representative and at
-// /host/<id>/apps/<appId>/ through agent-coordinator.
-func routes(appID string) http.Handler {
+// routes is the app's HTTP surface. Every URL the page uses is relative, so
+// it works at any base path, behind a proxy or not.
+func routes() http.Handler {
 	r := mux.NewRouter()
 
-	r.HandleFunc(representable.UIManifestPath, representable.ServeUIManifest(func() representable.UIManifest { return manifest(appID) }))
-	r.HandleFunc(representable.PluginIconPath, representable.ServeSVG(iconSVG))
 	r.HandleFunc("/api/ws", handleWebSocket)
 	r.HandleFunc("/api/state", handleState)
 	r.HandleFunc("/api/repo", handleSetRepo)
+	r.HandleFunc("/api/dials", handleDials)
 	r.HandleFunc("/", func(w http.ResponseWriter, req *http.Request) {
 		page, err := frontend.ReadFile("frontend/index.html")
 		if err != nil {
@@ -123,46 +119,80 @@ func routes(appID string) http.Handler {
 	return r
 }
 
+func envOr(key, def string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return def
+}
+
 func main() {
-	port := flag.String("port", httpPort, "HTTP port to listen on")
-	name := flag.String("name", "git-relay", "app id, and the name reported to local-representative: they must match")
-	lrHost := flag.String("lr-host", "localhost", "local-representative host/IP")
-	lrPort := flag.String("lr-port", "8082", "local-representative representable port; \"\" runs standalone, without a plug-in connection")
-	devMode := flag.Bool("dev-mode", false, "dev mode (SDLC sense); must match local-representative's")
+	port := flag.String("port", envOr("GIT_RELAY_PORT", httpPort), "HTTP port to listen on (or $GIT_RELAY_PORT)")
 	repo := flag.String("repo", os.Getenv("GIT_RELAY_REPO"), "path of the git repository to relay (or $GIT_RELAY_REPO, or the first argument)")
+	state := flag.String("state-file", envOr("GIT_RELAY_STATE", defaultStateFile()), "file remembering the repository chosen on the page (or $GIT_RELAY_STATE)")
+	pushFlag := flag.Int("push-seconds", envDial("GIT_RELAY_PUSH_SECONDS", defaultPushSecs), "seconds between commit/push checks (or $GIT_RELAY_PUSH_SECONDS)")
+	pullFlag := flag.Int("pull-seconds", envDial("GIT_RELAY_PULL_SECONDS", defaultPullSecs), "seconds between fetch/pull checks (or $GIT_RELAY_PULL_SECONDS)")
 	flag.Parse()
+	stateFile = *state
+
+	// The intervals saved from the page win over the flags and environment.
+	push, pull := *pushFlag, *pullFlag
+	if validDial(push) != nil {
+		push = defaultPushSecs
+	}
+	if validDial(pull) != nil {
+		pull = defaultPullSecs
+	}
+	if saved, err := loadPersisted(); err == nil {
+		if validDial(saved.PushSecs) == nil {
+			push = saved.PushSecs
+		}
+		if validDial(saved.PullSecs) == nil {
+			pull = saved.PullSecs
+		}
+	}
 
 	repoPath := *repo
 	if flag.NArg() > 0 {
 		repoPath = flag.Arg(0)
 	}
 
-	if !representable.ValidAppID(*name) {
-		log.Fatalf("--name %q is not a valid app id (see representable.ValidAppID)", *name)
-	}
-
 	stateMu.Lock()
-	status = Status{Repo: repoPath, Configured: repoPath != "", PollSecs: pollIntervalSeconds}
+	status = Status{}
 	stateMu.Unlock()
+	_ = setDials(push, pull)
 
 	go handleBroadcast()
 
-	if *lrPort != "" {
-		go connectLoop(lrAddr(*lrHost, *lrPort), *name, *port, *devMode)
-	}
-
 	// The monitor runs in the background: a missing or bad repository must
-	// not take the plug-in's UI down, since the page is where it is reported
-	// and where a repository is chosen when none was given.
+	// not take the UI down, since the page is where it is reported and
+	// where a repository is chosen when none was given.
+	// Precedence: an explicit repository, then the one remembered from the
+	// page, then none. An invalid path is logged and skipped.
+	adopted := false
 	if repoPath != "" {
 		if err := setRepo(repoPath); err != nil {
-			log.Printf("monitor not started: %v", err)
-			recordSync(err)
+			log.Printf("ignoring configured repository %q: %v", repoPath, err)
+		} else {
+			adopted = true
 		}
-	} else {
+	}
+	if !adopted {
+		saved, err := loadSavedRepo()
+		if err != nil {
+			log.Printf("ignoring state file: %v", err)
+		} else if saved != "" {
+			if err := setRepo(saved); err != nil {
+				log.Printf("ignoring saved repository %q: %v", saved, err)
+			} else {
+				adopted = true
+			}
+		}
+	}
+	if !adopted {
 		log.Print("no repository configured: choose one on the page")
 	}
 
-	log.Printf("git-relay %q listening on http://localhost:%s", *name, *port)
-	log.Fatal(http.ListenAndServe(":"+*port, routes(*name)))
+	log.Printf("git-relay listening on http://localhost:%s", *port)
+	log.Fatal(http.ListenAndServe(":"+*port, routes()))
 }

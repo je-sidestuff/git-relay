@@ -29,6 +29,11 @@
   <input name="repo" size="50" placeholder="/path/to/git/repository" required>
   <button type="submit" id="repoBtn">Use repository</button>
 </form>
+<form id="dialForm" method="post" action="api/dials" class="row" style="margin:8px 0">
+  <label>commit/push every <input name="push_seconds" id="pushSecs" type="number" min="1" max="86400" size="6" style="width:6em" required> s</label>
+  <label>pull every <input name="pull_seconds" id="pullSecs" type="number" min="1" max="86400" size="6" style="width:6em" required> s</label>
+  <button type="submit">Set intervals</button>
+</form>
 <div class="muted" id="sync" style="margin-bottom:12px"></div>
 <div class="err" id="err"></div>
 <div id="events"></div>
@@ -46,7 +51,12 @@ function render() {
   document.getElementById('repo').textContent = s.configured ? 'Repository: ' + s.repo : 'No repository configured'
   document.getElementById('repoBtn').textContent = s.configured ? 'Change repository' : 'Use repository'
   const last = s.last_sync && !s.last_sync.startsWith('0001') ? new Date(s.last_sync).toLocaleString() : 'never'
-  document.getElementById('sync').textContent = 'Last check: ' + last + ' (every ' + (s.poll_seconds || '?') + 's, ' + (s.syncs || 0) + ' checks)'
+  document.getElementById('sync').textContent = 'Last check: ' + last + ' (pull every ' + (s.pull_seconds || '?') + 's, commit/push every ' + (s.push_seconds || '?') + 's, ' + (s.syncs || 0) + ' checks)'
+  // Do not overwrite a value being typed.
+  for (const [id, v] of [['pushSecs', s.push_seconds], ['pullSecs', s.pull_seconds]]) {
+    const el = document.getElementById(id)
+    if (el && document.activeElement !== el && v) el.value = v
+  }
   document.getElementById('err').textContent = s.last_error ? 'Error: ' + s.last_error : ''
   const box = document.getElementById('events')
   box.textContent = ''

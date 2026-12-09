@@ -11,33 +11,44 @@ import (
 )
 
 // ManageRepository monitors a git repository and automatically syncs changes.
-// It returns when stop is closed.
+// Pulling and pushing run on their own schedules (see dials.go), which can be
+// changed while it runs. It returns when stop is closed.
 func ManageRepository(repoPath string, broadcast chan Event, stop <-chan struct{}) error {
 	// Validate that the path exists and is a directory
 	if err := validateRepository(repoPath); err != nil {
 		return fmt.Errorf("invalid repository path: %w", err)
 	}
 
+	push, pull := getDials()
 	log.Printf("Starting git relay monitor for repository: %s", repoPath)
-	log.Printf("Polling interval: %d seconds", pollIntervalSeconds)
+	log.Printf("Pull interval: %d seconds, commit/push interval: %d seconds", pull, push)
 
-	ticker := time.NewTicker(pollIntervalSeconds * time.Second)
+	// A one-second tick checks which job is due, so a changed dial applies
+	// at once instead of after the old interval has run out.
+	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 
-	// Run initial sync
-	if err := syncRepository(repoPath, broadcast); err != nil {
-		log.Printf("Error during initial sync: %v", err)
-	}
-
+	var lastPull, lastPush time.Time
 	for {
+		now := time.Now()
+		push, pull := getDials()
+		if due(lastPull, pull, now) {
+			lastPull = now
+			if err := syncRepository(repoPath, broadcast, doPull); err != nil {
+				log.Printf("Error pulling repository: %v", err)
+			}
+		}
+		if due(lastPush, push, now) {
+			lastPush = now
+			if err := syncRepository(repoPath, broadcast, doPush); err != nil {
+				log.Printf("Error pushing repository: %v", err)
+			}
+		}
 		select {
 		case <-stop:
 			log.Printf("Stopping monitor for repository: %s", repoPath)
 			return nil
 		case <-ticker.C:
-			if err := syncRepository(repoPath, broadcast); err != nil {
-				log.Printf("Error syncing repository: %v", err)
-			}
 		}
 	}
 }
@@ -67,13 +78,13 @@ func validateRepository(repoPath string) error {
 	return nil
 }
 
-// syncRepository handles the sync logic for the repository
-func syncRepository(repoPath string, broadcast chan Event) error {
+// syncRepository runs one job (pull or push) and records the outcome.
+func syncRepository(repoPath string, broadcast chan Event, job func(string, chan Event) error) error {
 	stateMu.Lock()
 	prevErr := status.LastError
 	stateMu.Unlock()
 
-	err := doSync(repoPath, broadcast)
+	err := job(repoPath, broadcast)
 	recordSync(err)
 	// Only announce an error when it is new, not every poll while it persists.
 	if err != nil && err.Error() != prevErr {
@@ -82,7 +93,8 @@ func syncRepository(repoPath string, broadcast chan Event) error {
 	return err
 }
 
-func doSync(repoPath string, broadcast chan Event) error {
+// doPull fetches the remote and pulls when it is ahead.
+func doPull(repoPath string, broadcast chan Event) error {
 	// First, fetch remote changes to update remote tracking branches
 	if err := fetchRemote(repoPath); err != nil {
 		return fmt.Errorf("failed to fetch remote: %w", err)
@@ -108,8 +120,11 @@ func doSync(repoPath string, broadcast chan Event) error {
 			Message:   "Successfully pulled remote changes",
 		}
 	}
+	return nil
+}
 
-	// Check for local changes
+// doPush commits local changes and pushes them.
+func doPush(repoPath string, broadcast chan Event) error {
 	hasLocalChanges, err := checkLocalChanges(repoPath)
 	if err != nil {
 		return fmt.Errorf("failed to check local changes: %w", err)

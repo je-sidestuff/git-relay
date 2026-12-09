@@ -1,17 +1,15 @@
-.PHONY: all build run test clean deploy-dev-binaries
+.PHONY: all build run test clean
 
 BINARY_NAME=git-relay
-
-# Hooks for local-representative's plug-in dev repo flow (docs/DevMode.md in
-# AI-evo1-spiral): LR passes DEV_PLUGIN_BIN on the command line and deploys
-# whatever is built there itself.
-DEV_PLUGIN_BIN ?= $(BINARY_NAME)
 
 all: build
 
 build:
 	go build -o $(BINARY_NAME) .
 
+# Runs the app in the foreground. It reads GIT_RELAY_REPO (the repository to
+# relay) and GIT_RELAY_PORT (default 8080) from the environment; a UFA
+# local-representative sets them from git-relay-ufa-management.
 run: build
 	./$(BINARY_NAME) $(ARGS)
 
@@ -20,8 +18,3 @@ test:
 
 clean:
 	go clean; rm -f $(BINARY_NAME)
-
-# Builds the plug-in to $(DEV_PLUGIN_BIN) and nothing more: it doesn't
-# install or launch anything (LR does both).
-deploy-dev-binaries:
-	go build -o $(DEV_PLUGIN_BIN) .
